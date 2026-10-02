@@ -7,7 +7,6 @@ account_id = "bbe715462d212365be8367aac39660ce"
 DRY_RUN = "true"
 CAPI_ENABLED = "false"
 
-# KV namespace is created after the diff GO; paste the id here then.
-# [[kv_namespaces]]
-# binding = "LEADS"
-# id = "<filled in at deploy>"
+[[kv_namespaces]]
+binding = "LEADS"
+id = "4d6c613bcac143e5a039c2cca9bf1558"
