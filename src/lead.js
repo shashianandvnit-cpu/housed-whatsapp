@@ -48,8 +48,13 @@ export async function handleLeadRoute(request, env, fetchImpl) {
   }
   if (request.method !== "POST") return json(405, { ok: false }, cors);
 
-  if (await overLimit(env, request.headers.get("cf-connecting-ip") ?? "unknown")) {
-    return json(429, { ok: false, error: "rate_limited" }, cors);
+  // The limiter is best-effort: if KV is down or over quota, accept the lead rather than lose it.
+  try {
+    if (await overLimit(env, request.headers.get("cf-connecting-ip") ?? "unknown")) {
+      return json(429, { ok: false, error: "rate_limited" }, cors);
+    }
+  } catch (err) {
+    console.error(`rate limiter unavailable, failing open: ${err.message}`);
   }
 
   let f;

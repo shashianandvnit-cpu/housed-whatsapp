@@ -100,6 +100,14 @@ describe("POST /lead", () => {
     expect((await handle(req(fields, { ip: "9.9.9.9" }), e, f)).status).toBe(200);
     expect(f).toHaveBeenCalledTimes(11);
   });
+  it("fails open when KV is unavailable: the lead still goes through with CORS headers", async () => {
+    const broken = { LEADS: { get: async () => { throw new Error("kv down"); }, put: async () => { throw new Error("kv down"); } } };
+    const f = ok();
+    const res = await handle(req(fields), broken, f);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("access-control-allow-origin")).toBe(ORIGIN);
+    expect(f).toHaveBeenCalledTimes(1);
+  });
   it("answers the CORS preflight for the allowed origin only", async () => {
     const pre = await handle(req(null, { method: "OPTIONS" }), env(), ok());
     expect(pre.status).toBe(204);
