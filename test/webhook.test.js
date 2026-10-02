@@ -157,8 +157,8 @@ describe("form body", () => {
     expect(b.get("entry.2046634026")).toBe("whatsapp_ctwa");
     expect(b.get("entry.1144445797")).toBe(lead.ctwaClid);
   });
-  it("Infinity owner is CT Kharadi", () => {
-    expect(buildFormBody(extractLeads(plainMessage)[0]).get("entry.2042857620")).toBe("CT Kharadi");
+  it("Infinity owner is Naresh", () => {
+    expect(buildFormBody(extractLeads(plainMessage)[0]).get("entry.2042857620")).toBe("Naresh");
   });
 });
 

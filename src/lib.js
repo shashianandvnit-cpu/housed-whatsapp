@@ -12,7 +12,7 @@ const ENTRY = {
   ctwaClid: "entry.1144445797",
 };
 
-const OWNER_BY_PROPERTY = { Infinity: "CT Kharadi", Goodluck: "Naresh" };
+const OWNER_BY_PROPERTY = { Infinity: "Naresh", Goodluck: "Naresh" };
 
 export function safeEqual(a, b) {
   const x = String(a);
