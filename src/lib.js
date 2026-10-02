@@ -1,7 +1,7 @@
 export const FORM_URL =
   "https://docs.google.com/forms/d/e/1FAIpQLSeXKpGzK1s3wfLukQ2RsZ1K3Av8zmyS5erwzDrrg2r_d1x8wA/formResponse";
 
-const ENTRY = {
+export const ENTRY = {
   name: "entry.1606928510",
   mobile: "entry.1152094147",
   property: "entry.642090360",
@@ -10,6 +10,8 @@ const ENTRY = {
   leadType: "entry.1035839828",
   leadSource: "entry.2046634026",
   ctwaClid: "entry.1144445797",
+  gclid: "entry.645389533",
+  moveIn: "entry.800289173",
 };
 
 const OWNER_BY_PROPERTY = { Infinity: "Naresh", Goodluck: "Naresh" };

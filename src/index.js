@@ -1,5 +1,6 @@
 import { FORM_URL, buildFormBody, extractLeads, safeEqual, verifySignature } from "./lib.js";
 import { sendCapi } from "./capi.js";
+import { handleLeadRoute } from "./lead.js";
 
 const DEDUPE_TTL = 24 * 60 * 60;
 const DUP_LOG_TTL = 30 * 24 * 60 * 60;
@@ -45,6 +46,8 @@ async function handleLead(lead, env, fetchImpl) {
 
 export async function handle(request, env, fetchImpl = fetch) {
   const url = new URL(request.url);
+
+  if (url.pathname === "/lead") return handleLeadRoute(request, env, fetchImpl);
 
   if (request.method === "GET") {
     if (!env.VERIFY_TOKEN) return new Response("not configured", { status: 500 });
