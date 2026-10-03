@@ -135,10 +135,10 @@ async function processLead(request, env, fetchImpl, rec) {
     [ENTRY.ctwaClid]: rec.ctwa_clid,
   });
   // gbraid and wbraid go to the form only once Sys 1 has added the fields: set ENTRY_GBRAID / ENTRY_WBRAID
-  // (e.g. "entry.123456789") as Worker vars. Until then they live in the audit record alone.
+  // (e.g. "entry.123456789") as Worker vars. Until then they live in the audit record alone. Empty values are not sent.
   rec.braid_forwarded = [];
   for (const [field, varName] of [["gbraid", "ENTRY_GBRAID"], ["wbraid", "ENTRY_WBRAID"]]) {
-    if (/^entry\.\d+$/.test(env[varName] ?? "")) {
+    if (rec[field] && /^entry\.\d+$/.test(env[varName] ?? "")) {
       body.set(env[varName], rec[field]);
       rec.braid_forwarded.push(field);
     }

@@ -213,3 +213,23 @@ describe("audit trail", () => {
     expect(f).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("braid forwarding of empty values", () => {
+  it("sends only the braid field that has a value", async () => {
+    const e = { ...env(), ENTRY_GBRAID: "entry.111111", ENTRY_WBRAID: "entry.222222" };
+    const f = ok();
+    await handle(req({ ...fields, gbraid: "GB1" }), e, f);
+    const sent = new URLSearchParams(f.mock.calls[0][1].body);
+    expect(sent.get("entry.111111")).toBe("GB1");
+    expect(sent.has("entry.222222")).toBe(false);
+    expect(audits(e)[0].braid_forwarded).toEqual(["gbraid"]);
+  });
+  it("sends neither when both are empty", async () => {
+    const e = { ...env(), ENTRY_GBRAID: "entry.111111", ENTRY_WBRAID: "entry.222222" };
+    const f = ok();
+    await handle(req(fields), e, f);
+    const sent = new URLSearchParams(f.mock.calls[0][1].body);
+    expect(sent.has("entry.111111") || sent.has("entry.222222")).toBe(false);
+    expect(audits(e)[0].braid_forwarded).toEqual([]);
+  });
+});
