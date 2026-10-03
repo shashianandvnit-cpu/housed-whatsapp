@@ -3,10 +3,11 @@ main = "src/index.js"
 compatibility_date = "2026-10-01"
 account_id = "bbe715462d212365be8367aac39660ce"
 
-# workers.dev stays on for the Meta webhook; api.housed.co.in serves the website form.
+# workers.dev stays on for the Meta webhook; api.housed.co.in (a Workers custom domain: Cloudflare creates the
+# DNS record and certificate) serves the website form.
 workers_dev = true
 routes = [
-  { pattern = "api.housed.co.in/*", zone_name = "housed.co.in" },
+  { pattern = "api.housed.co.in", custom_domain = true },
 ]
 
 [vars]
