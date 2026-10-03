@@ -3,6 +3,7 @@ import { ENTRY, FORM_URL } from "./lib.js";
 const ALLOWED_ORIGIN = "https://www.housed.co.in";
 const RATE_LIMIT = 10;
 const RATE_WINDOW = 60 * 60;
+const AUDIT_TTL = 90 * 24 * 60 * 60;
 
 const cors = { "access-control-allow-origin": ALLOWED_ORIGIN, vary: "Origin" };
 const json = (status, body, extra = {}) =>
@@ -29,12 +30,32 @@ async function readFields(request) {
 }
 
 // Best-effort limiter: KV is not atomic, so a burst can overshoot slightly.
+// Returns {limited, first}: `first` is true only for the first rejection in a window, so the audit trail
+// records it once and a flood of rejected requests cannot burn the KV write quota.
 async function overLimit(env, ip) {
   const key = `rl:${ip}:${Math.floor(Date.now() / 1000 / RATE_WINDOW)}`;
   const count = Number(await env.LEADS.get(key)) || 0;
-  if (count >= RATE_LIMIT) return true;
-  await env.LEADS.put(key, String(count + 1), { expirationTtl: RATE_WINDOW + 60 });
-  return false;
+  if (count < RATE_LIMIT) {
+    await env.LEADS.put(key, String(count + 1), { expirationTtl: RATE_WINDOW + 60 });
+    return { limited: false, first: false };
+  }
+  if (count === RATE_LIMIT) {
+    await env.LEADS.put(key, String(count + 1), { expirationTtl: RATE_WINDOW + 60 });
+    return { limited: true, first: true };
+  }
+  return { limited: true, first: false };
+}
+
+// One KV record per /lead request that reaches the handler, so a lead can be reconciled against Sys 1 later.
+// Holds no name, no full phone number and no IP: last four digits, the form values and the outcome only.
+async function writeAudit(env, rec) {
+  const stamp = rec.ts.replace(/[-:.]/g, "");
+  const key = `audit:${stamp}:${Math.random().toString(36).slice(2, 6)}`;
+  try {
+    await env.LEADS.put(key, JSON.stringify(rec), { expirationTtl: AUDIT_TTL });
+  } catch (err) {
+    console.error(`audit write failed, continuing: ${err.message}`);
+  }
 }
 
 export async function handleLeadRoute(request, env, fetchImpl) {
@@ -48,9 +69,28 @@ export async function handleLeadRoute(request, env, fetchImpl) {
   }
   if (request.method !== "POST") return json(405, { ok: false }, cors);
 
+  const rec = { ts: new Date().toISOString(), outcome: "error", country: request.cf?.country ?? null, ray: request.headers.get("cf-ray") };
+  let res;
+  try {
+    res = await processLead(request, env, fetchImpl, rec);
+  } catch (err) {
+    rec.error = err.message;
+    console.error(`lead handler error: ${err.message}`);
+    res = new Response(null, { status: 500, headers: cors });
+  }
+  rec.status = res.status;
+  if (!rec.skipAudit) await writeAudit(env, rec);
+  delete rec.skipAudit;
+  return res;
+}
+
+async function processLead(request, env, fetchImpl, rec) {
   // The limiter is best-effort: if KV is down or over quota, accept the lead rather than lose it.
   try {
-    if (await overLimit(env, request.headers.get("cf-connecting-ip") ?? "unknown")) {
+    const lim = await overLimit(env, request.headers.get("cf-connecting-ip") ?? "unknown");
+    if (lim.limited) {
+      rec.outcome = "rate_limited";
+      rec.skipAudit = !lim.first;
       return json(429, { ok: false, error: "rate_limited" }, cors);
     }
   } catch (err) {
@@ -61,26 +101,48 @@ export async function handleLeadRoute(request, env, fetchImpl) {
   try {
     f = await readFields(request);
   } catch {
+    rec.outcome = "bad_request";
     return json(400, { ok: false, error: "bad_request" }, cors);
   }
 
   const phone = normalizePhone(f.phone);
-  if (!phone) return json(400, { ok: false, error: "phone" }, cors);
   const name = str(f.name, 100);
-  if (!name) return json(400, { ok: false, error: "name" }, cors);
+  Object.assign(rec, {
+    phone_last4: phone ? phone.slice(-4) : null,
+    name_present: Boolean(name),
+    property: str(f.property), owner: str(f.owner), lead_type: str(f.lead_type) || "Normal", move_in: str(f.move_in),
+    lead_source: str(f.lead_source) || "website", gclid: str(f.gclid, 500), gbraid: str(f.gbraid, 500), wbraid: str(f.wbraid, 500), ctwa_clid: str(f.ctwa_clid, 500),
+  });
+  if (!phone) {
+    rec.outcome = "bad_phone";
+    return json(400, { ok: false, error: "phone" }, cors);
+  }
+  if (!name) {
+    rec.outcome = "bad_name";
+    return json(400, { ok: false, error: "name" }, cors);
+  }
 
   const body = new URLSearchParams({
     [ENTRY.name]: name,
     [ENTRY.mobile]: phone,
-    [ENTRY.property]: str(f.property),
+    [ENTRY.property]: rec.property,
     [ENTRY.source]: "Other",
-    [ENTRY.owner]: str(f.owner),
-    [ENTRY.leadType]: str(f.lead_type) || "Normal",
-    [ENTRY.moveIn]: str(f.move_in),
-    [ENTRY.leadSource]: str(f.lead_source) || "website",
-    [ENTRY.gclid]: str(f.gclid, 500),
-    [ENTRY.ctwaClid]: str(f.ctwa_clid, 500),
+    [ENTRY.owner]: rec.owner,
+    [ENTRY.leadType]: rec.lead_type,
+    [ENTRY.moveIn]: rec.move_in,
+    [ENTRY.leadSource]: rec.lead_source,
+    [ENTRY.gclid]: rec.gclid,
+    [ENTRY.ctwaClid]: rec.ctwa_clid,
   });
+  // gbraid and wbraid go to the form only once Sys 1 has added the fields: set ENTRY_GBRAID / ENTRY_WBRAID
+  // (e.g. "entry.123456789") as Worker vars. Until then they live in the audit record alone.
+  rec.braid_forwarded = [];
+  for (const [field, varName] of [["gbraid", "ENTRY_GBRAID"], ["wbraid", "ENTRY_WBRAID"]]) {
+    if (/^entry\.\d+$/.test(env[varName] ?? "")) {
+      body.set(env[varName], rec[field]);
+      rec.braid_forwarded.push(field);
+    }
+  }
 
   try {
     const res = await fetchImpl(FORM_URL, {
@@ -89,9 +151,16 @@ export async function handleLeadRoute(request, env, fetchImpl) {
       body: body.toString(),
       redirect: "manual",
     });
-    if (res.status === 200 || res.status === 302) return json(200, { ok: true }, cors);
+    rec.google_status = res.status;
+    if (res.status === 200 || res.status === 302) {
+      rec.outcome = "ok";
+      return json(200, { ok: true }, cors);
+    }
+    rec.outcome = "google_rejected";
     console.error(`lead form POST status ${res.status}`);
   } catch (err) {
+    rec.outcome = "google_error";
+    rec.error = err.message;
     console.error(`lead form POST error: ${err.message}`);
   }
   return new Response(null, { status: 502, headers: cors });

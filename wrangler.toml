@@ -3,6 +3,12 @@ main = "src/index.js"
 compatibility_date = "2026-10-01"
 account_id = "bbe715462d212365be8367aac39660ce"
 
+# workers.dev stays on for the Meta webhook; api.housed.co.in serves the website form.
+workers_dev = true
+routes = [
+  { pattern = "api.housed.co.in/*", zone_name = "housed.co.in" },
+]
+
 [vars]
 DRY_RUN = "true"
 CAPI_ENABLED = "false"
