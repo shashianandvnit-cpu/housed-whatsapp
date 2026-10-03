@@ -13,6 +13,8 @@ routes = [
 [vars]
 DRY_RUN = "true"
 CAPI_ENABLED = "false"
+ENTRY_GBRAID = "entry.1514106763"
+ENTRY_WBRAID = "entry.555103122"
 
 [[kv_namespaces]]
 binding = "LEADS"
