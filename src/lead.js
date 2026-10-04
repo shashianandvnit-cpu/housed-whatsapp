@@ -1,9 +1,11 @@
 import { ENTRY, FORM_URL } from "./lib.js";
+import { alertLostLead } from "./alert.js";
 
 const ALLOWED_ORIGIN = "https://www.housed.co.in";
 const RATE_LIMIT = 10;
 const RATE_WINDOW = 60 * 60;
 const AUDIT_TTL = 90 * 24 * 60 * 60;
+const GOOGLE_TIMEOUT_MS = 8000;
 
 const cors = { "access-control-allow-origin": ALLOWED_ORIGIN, vary: "Origin" };
 const json = (status, body, extra = {}) =>
@@ -144,12 +146,18 @@ async function processLead(request, env, fetchImpl, rec) {
     }
   }
 
+  // Google gets a bounded wait so a hung request becomes a visible failure (and an operator alert) rather than a
+  // browser-side abort after the lead may already be lost.
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), Number(env.GOOGLE_TIMEOUT_MS) || GOOGLE_TIMEOUT_MS);
+  let reason = "";
   try {
     const res = await fetchImpl(FORM_URL, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
       body: body.toString(),
       redirect: "manual",
+      signal: ctl.signal,
     });
     rec.google_status = res.status;
     if (res.status === 200 || res.status === 302) {
@@ -157,11 +165,16 @@ async function processLead(request, env, fetchImpl, rec) {
       return json(200, { ok: true }, cors);
     }
     rec.outcome = "google_rejected";
+    reason = `Google Form answered HTTP ${res.status}`;
     console.error(`lead form POST status ${res.status}`);
   } catch (err) {
     rec.outcome = "google_error";
-    rec.error = err.message;
-    console.error(`lead form POST error: ${err.message}`);
+    rec.error = err.name === "AbortError" ? "timeout" : err.message;
+    reason = err.name === "AbortError" ? "Google Form timed out" : "Google Form request failed";
+    console.error(`lead form POST error: ${rec.error}`);
+  } finally {
+    clearTimeout(timer);
   }
+  await alertLostLead(env, { name, phone, property: rec.property, owner: rec.owner, move_in: rec.move_in, gclid: rec.gclid, gbraid: rec.gbraid, wbraid: rec.wbraid, ctwa_clid: rec.ctwa_clid }, reason, fetchImpl);
   return new Response(null, { status: 502, headers: cors });
 }
