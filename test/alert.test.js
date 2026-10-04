@@ -122,3 +122,28 @@ describe("lost-lead Telegram alert", () => {
     expect(text).not.toContain("\n");
   });
 });
+
+describe("alert limits", () => {
+  it("a failed send is retried on the next attempt, not suppressed for the hour", async () => {
+    const e = env();
+    let n = 0;
+    const { f, calls } = router({ google: async () => new Response("", { status: 500 }), telegram: async () => (++n === 1 ? new Response("", { status: 502 }) : new Response("{}", { status: 200 })) });
+    await handle(req(), e, f);
+    await handle(req(), e, f);
+    expect(calls.telegram).toHaveLength(2);
+    await handle(req(), e, f); // delivered once already: now suppressed
+    expect(calls.telegram).toHaveLength(2);
+  });
+  it("caps alerts per hour at 20, with one final notice line", async () => {
+    const e = env();
+    const { f, calls } = router({ google: async () => new Response("", { status: 500 }) });
+    for (let i = 0; i < 30; i++) {
+      const r = new Request("https://x.workers.dev/lead", { method: "POST", headers: { "content-type": "application/json", origin: ORIGIN, "cf-connecting-ip": `10.0.0.${i}` }, body: JSON.stringify({ ...fields, phone: `98765432${String(i).padStart(2, "0")}` }) });
+      await handle(r, e, f);
+    }
+    expect(calls.telegram).toHaveLength(21);
+    expect(calls.telegram.slice(0, 20).every((c) => c.body.text.startsWith("LEAD NOT SAVED"))).toBe(true);
+    expect(calls.telegram[20].body.text).toContain("More than 20 lost-lead alerts this hour");
+  });
+});
+
