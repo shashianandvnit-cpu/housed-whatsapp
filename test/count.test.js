@@ -404,3 +404,16 @@ describe("GET /c/summary also returns the cid records", () => {
   });
 });
 
+describe("summary counts every allowed page, including slugs with digits", () => {
+  it("reports the 404 page and the two new pages in the counts and totals", async () => {
+    const e = env();
+    const pages = ["home", "pg-in-kharadi", "girls-pg-in-viman-nagar", "pg-near-eon-it-park", "pg-near-symbiosis-viman-nagar", "faq", "privacy", "terms", "rules", "404"];
+    for (const [i, p] of pages.entries()) expect((await handle(post(`?k=wa&p=${p}`, { ip: `10.7.0.${i}` }), e)).status).toBe(204);
+    const j = await (await handle(new Request("https://api.housed.co.in/c/summary", { headers: { authorization: `Bearer ${TOKEN}` } }), e)).json();
+    expect(Object.keys(j.counts["2026-10-05"]).sort()).toEqual([...pages].sort());
+    expect(j.totals.wa).toBe(10);
+    expect(j.totals.by_page["404"]).toEqual({ wa: 1, call: 0 });
+    expect(j.skipped).toBe(0);
+  });
+});
+

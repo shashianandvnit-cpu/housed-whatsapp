@@ -158,7 +158,7 @@ export async function handleSummary(request, env) {
     do {
       const page = await env.LEADS.list({ prefix: "c:", cursor });
       for (const { name, metadata } of page.keys) {
-        const parts = /^c:(\d{4}-\d{2}-\d{2}):([a-z-]+):([a-z]+)$/.exec(name);
+        const parts = /^c:(\d{4}-\d{2}-\d{2}):([a-z0-9-]+):([a-z]+)$/.exec(name);
         if (!parts) { skipped++; continue; }
         const [, date, pg, kind] = parts;
         if (date < from || date > to) continue;
