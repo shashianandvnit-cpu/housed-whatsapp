@@ -9,7 +9,7 @@
 import { safeEqual } from "./lib.js";
 
 const ALLOWED_ORIGIN = "https://www.housed.co.in";
-export const PAGES = ["home", "pg-in-kharadi", "girls-pg-in-viman-nagar", "pg-near-eon-it-park", "pg-near-symbiosis-viman-nagar", "faq", "privacy", "terms", "rules", "404"];
+export const PAGES = ["home", "pg-in-kharadi", "girls-pg-in-viman-nagar", "pg-near-eon-it-park", "pg-near-symbiosis-viman-nagar", "ac-pg-in-kharadi", "faq", "privacy", "terms", "rules", "404"];
 export const KINDS = ["wa", "call"];
 const RATE_LIMIT = 10;
 const RATE_WINDOW = 60 * 60;
