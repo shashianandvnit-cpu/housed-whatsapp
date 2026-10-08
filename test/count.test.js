@@ -58,15 +58,15 @@ describe("POST /c", () => {
   });
   it("accepts every page in the allow list, and no other page", async () => {
     const e = env();
-    const ok = ["home", "pg-in-kharadi", "girls-pg-in-viman-nagar", "pg-near-eon-it-park", "pg-near-symbiosis-viman-nagar", "ac-pg-in-kharadi", "faq", "privacy", "terms", "rules", "404"];
+    const ok = ["home", "pg-in-kharadi", "girls-pg-in-viman-nagar", "pg-near-eon-it-park", "pg-near-symbiosis-viman-nagar", "ac-pg-in-kharadi", "working-women-pg-viman-nagar", "faq", "privacy", "terms", "rules", "404"];
     for (const [i, p] of ok.entries()) expect((await handle(post(`?k=wa&p=${p}`, { ip: `10.0.0.${i}` }), e)).status).toBe(204);
-    expect(keys(e, "c:")).toHaveLength(11);
-    for (const p of ["405", "evil", "../etc/passwd", "pg-in-kharadi%0Ax", "a".repeat(500), "", "PG-IN-KHARADI-2", "pg-near-eon", "ac-pg-in-kharad", "ac-pg-in-kharadi-2"]) {
+    expect(keys(e, "c:")).toHaveLength(12);
+    for (const p of ["405", "evil", "../etc/passwd", "pg-in-kharadi%0Ax", "a".repeat(500), "", "PG-IN-KHARADI-2", "pg-near-eon", "ac-pg-in-kharad", "ac-pg-in-kharadi-2", "working-women", "working-women-pg-viman-nagar-2", "working-women-pg-viman-naga", "WORKING-WOMEN-PG-VIMAN-NAGAR-2"]) {
       const res = await handle(post(`?k=wa&p=${p}`, { ip: "10.9.9.9" }), e);
       expect(res.status).toBe(400);
       expect(await res.text()).toBe("");
     }
-    expect(keys(e, "c:")).toHaveLength(11);
+    expect(keys(e, "c:")).toHaveLength(12);
   });
   it("normalises a leading slash, case and the root path", async () => {
     const e = env();
@@ -405,13 +405,13 @@ describe("GET /c/summary also returns the cid records", () => {
 });
 
 describe("summary counts every allowed page, including slugs with digits", () => {
-  it("reports the 404 page and the two new pages in the counts and totals", async () => {
+  it("reports the 404 page, the AC page and the working-women page in the counts and totals", async () => {
     const e = env();
-    const pages = ["home", "pg-in-kharadi", "girls-pg-in-viman-nagar", "pg-near-eon-it-park", "pg-near-symbiosis-viman-nagar", "ac-pg-in-kharadi", "faq", "privacy", "terms", "rules", "404"];
+    const pages = ["home", "pg-in-kharadi", "girls-pg-in-viman-nagar", "pg-near-eon-it-park", "pg-near-symbiosis-viman-nagar", "ac-pg-in-kharadi", "working-women-pg-viman-nagar", "faq", "privacy", "terms", "rules", "404"];
     for (const [i, p] of pages.entries()) expect((await handle(post(`?k=wa&p=${p}`, { ip: `10.7.0.${i}` }), e)).status).toBe(204);
     const j = await (await handle(new Request("https://api.housed.co.in/c/summary", { headers: { authorization: `Bearer ${TOKEN}` } }), e)).json();
     expect(Object.keys(j.counts["2026-10-05"]).sort()).toEqual([...pages].sort());
-    expect(j.totals.wa).toBe(11);
+    expect(j.totals.wa).toBe(12);
     expect(j.totals.by_page["404"]).toEqual({ wa: 1, call: 0 });
     expect(j.skipped).toBe(0);
   });
